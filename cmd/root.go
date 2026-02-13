@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 
 	"github.com/spf13/cobra"
 	"github.com/willfindlay/cask/internal/environ"
@@ -16,14 +15,6 @@ import (
 )
 
 var version = "dev"
-
-type exitError struct {
-	code int
-}
-
-func (e *exitError) Error() string {
-	return "exit code " + strconv.Itoa(e.code)
-}
 
 // flags
 var (
@@ -37,6 +28,7 @@ var (
 	flagEnvFile        string
 	flagNoDefaultEnv   bool
 	flagNet            string
+	flagCopy           []string
 	flagRuntime        string
 	flagTTY            bool
 	flagNoTTY          bool
@@ -67,6 +59,7 @@ func init() {
 	f.BoolVar(&flagNoDefaultEnv, "no-default-env", false, "Don't include default safe env vars")
 	f.StringVar(&flagNet, "net", "bridge", "Network mode: bridge, host, none")
 	f.StringVar(&flagRuntime, "runtime", "", "Force runtime: docker or podman")
+	f.StringArrayVar(&flagCopy, "copy", nil, "Copy host path to temp dir and mount read-write (repeatable)")
 	f.BoolVar(&flagTTY, "tty", false, "Force TTY allocation")
 	f.BoolVar(&flagNoTTY, "no-tty", false, "Disable TTY allocation")
 }
@@ -110,6 +103,7 @@ func runCommand(_ *cobra.Command, args []string) error {
 		NoPWD:          flagNoPWD,
 		ExtraMounts:    flagMounts,
 		ExtraMountsRW:  flagMountsRW,
+		ExtraCopy:      flagCopy,
 		NoSystemMounts: flagNoSystemMounts,
 		NoPathMounts:   flagNoPathMounts,
 		CommandPath:    cmdPath,
@@ -177,23 +171,13 @@ func runCommand(_ *cobra.Command, args []string) error {
 	containerArgs = append(containerArgs, cmdPath)
 	containerArgs = append(containerArgs, args[1:]...)
 
-	// Run
-	code, err := run.Container(rt, containerArgs)
-	if err != nil {
-		return err
-	}
-	if code != 0 {
-		return &exitError{code: code}
-	}
-	return nil
+	// Exec into the container runtime (replaces this process)
+	return run.Container(rt, containerArgs)
 }
 
 // Execute runs the root command.
 func Execute() {
 	if err := rootCmd.Execute(); err != nil {
-		if e, ok := err.(*exitError); ok {
-			os.Exit(e.code)
-		}
 		fmt.Fprintf(os.Stderr, "cask: %s\n", err)
 		os.Exit(1)
 	}

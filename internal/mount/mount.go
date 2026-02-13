@@ -3,6 +3,7 @@ package mount
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -15,6 +16,7 @@ type Config struct {
 	NoPWD          bool
 	ExtraMounts    []string // read-only
 	ExtraMountsRW  []string // read-write
+	ExtraCopy      []string // copy to temp, mount read-write
 	NoSystemMounts bool
 	NoPathMounts   bool
 	CommandPath    string // resolved binary path, mounted read-only
@@ -120,6 +122,21 @@ func BuildArgs(cfg Config) ([]string, error) {
 		args = append(args, "-v", fmt.Sprintf("%s:%s:%s", p, p, mounts[p]))
 	}
 
+	// Copy mounts: copy host path to temp dir, mount the copy read-write.
+	// Appended after regular mounts so later -v args at the same container
+	// path override earlier ones (copy takes precedence over --mount).
+	for _, m := range cfg.ExtraCopy {
+		abs, err := resolveMount(m)
+		if err != nil {
+			return nil, err
+		}
+		tmpPath, err := copyToTemp(abs)
+		if err != nil {
+			return nil, fmt.Errorf("copying %s: %w", abs, err)
+		}
+		args = append(args, "-v", fmt.Sprintf("%s:%s:rw", tmpPath, abs))
+	}
+
 	// tmpfs for /tmp and HOME
 	args = append(args, "--tmpfs", "/tmp")
 	if h := HomeDir(); h != "/tmp" {
@@ -142,6 +159,22 @@ func resolveMount(path string) (string, error) {
 func exists(path string) bool {
 	_, err := os.Lstat(path)
 	return err == nil
+}
+
+// copyToTemp copies hostPath into a new temp directory and returns the path
+// to the copy. The temp dir persists until reboot (can't clean up after
+// syscall.Exec replaces this process).
+func copyToTemp(hostPath string) (string, error) {
+	tmpDir, err := os.MkdirTemp("", "cask-copy-")
+	if err != nil {
+		return "", err
+	}
+	dst := filepath.Join(tmpDir, filepath.Base(hostPath))
+	cmd := exec.Command("cp", "-a", hostPath, dst)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return "", fmt.Errorf("%s: %w", strings.TrimSpace(string(out)), err)
+	}
+	return dst, nil
 }
 
 // DevMounts returns -v args for /dev/null, /dev/zero, /dev/urandom, and /dev/tty
