@@ -38,6 +38,6 @@ internal/run/        → exec container, TTY detect, exit codes
 - **scratch image**: Uses an imported empty image (`cask-empty`) since `scratch` is reserved for Dockerfiles
 - **SetInterspersed(false)**: Stops cobra flag parsing at first non-flag token for clean pass-through
 - **Same-path mounts**: Everything mounted at its host path inside the container
-- **HOME=/tmp**: Points to tmpfs since host HOME isn't mounted
+- **HOME=real home**: HOME matches the host user's home directory (tmpfs) so mounted configs are found at expected paths
 - **Symlink resolution**: Command binaries and PWD are resolved through symlinks to ensure mount paths match
 - **StringArrayVar**: Used instead of StringSliceVar to avoid comma splitting in flag values

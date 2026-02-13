@@ -38,6 +38,8 @@ var (
 	flagNoDefaultEnv   bool
 	flagNet            string
 	flagRuntime        string
+	flagTTY            bool
+	flagNoTTY          bool
 )
 
 var rootCmd = &cobra.Command{
@@ -65,6 +67,8 @@ func init() {
 	f.BoolVar(&flagNoDefaultEnv, "no-default-env", false, "Don't include default safe env vars")
 	f.StringVar(&flagNet, "net", "bridge", "Network mode: bridge, host, none")
 	f.StringVar(&flagRuntime, "runtime", "", "Force runtime: docker or podman")
+	f.BoolVar(&flagTTY, "tty", false, "Force TTY allocation")
+	f.BoolVar(&flagNoTTY, "no-tty", false, "Disable TTY allocation")
 }
 
 func runCommand(_ *cobra.Command, args []string) error {
@@ -134,8 +138,14 @@ func runCommand(_ *cobra.Command, args []string) error {
 	// Assemble container args
 	containerArgs := []string{"run", "--rm"}
 
-	// TTY detection
-	if run.IsTTY() {
+	// TTY: explicit flags override auto-detection
+	tty := run.IsTTY()
+	if flagTTY {
+		tty = true
+	} else if flagNoTTY {
+		tty = false
+	}
+	if tty {
 		containerArgs = append(containerArgs, "-i", "-t")
 	} else {
 		containerArgs = append(containerArgs, "-i")

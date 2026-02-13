@@ -120,8 +120,11 @@ func BuildArgs(cfg Config) ([]string, error) {
 		args = append(args, "-v", fmt.Sprintf("%s:%s:%s", p, p, mounts[p]))
 	}
 
-	// tmpfs for /tmp
+	// tmpfs for /tmp and HOME
 	args = append(args, "--tmpfs", "/tmp")
+	if h := HomeDir(); h != "/tmp" {
+		args = append(args, "--tmpfs", h)
+	}
 
 	return args, nil
 }
@@ -162,18 +165,22 @@ func DevMounts(noSystemMounts bool) []string {
 }
 
 // HomeDir returns a suitable HOME value for the container.
-// Since the host home is not mounted, we use /tmp (which is a tmpfs).
+// Uses the real home directory so mounted configs are found at expected paths.
+// Falls back to /tmp if the home directory can't be determined.
 func HomeDir() string {
+	if h, err := os.UserHomeDir(); err == nil {
+		return h
+	}
 	return "/tmp"
 }
 
 // Workdir returns a suitable --workdir value.
-// If PWD is mounted, use it; otherwise use /tmp.
+// If PWD is mounted, use it; otherwise use HOME.
 func Workdir(cfg Config) string {
 	if !cfg.NoPWD && cfg.PWDPath != "" {
 		return cfg.PWDPath
 	}
-	return "/tmp"
+	return HomeDir()
 }
 
 // Hostname returns a hostname to use in the container. We derive it from
