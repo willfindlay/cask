@@ -39,15 +39,17 @@ The killer use case. A shell function that runs Claude Code in cask for fully au
 ralph() {
   cask \
     --copy ~/.claude \
+    --copy ~/.claude.json \
     --net host \
     claude --dangerously-skip-permissions \
-      -p "/ralph-loop:ralph-loop $*"
+      -p "/ralph-loop:ralph-loop \"$*\""
 }
 ```
 
 **What each flag does:**
 
 - `--copy ~/.claude` — Copies Claude Code config, credentials, and state into the container. Writes (state files, memory, etc.) stay in the disposable copy and never touch the host.
+- `--copy ~/.claude.json` — Copies MCP server configs and plugin settings; the disposable copy prevents container writes from affecting the host.
 - `--net host` — Full network access for the Anthropic API.
 - PWD is mounted read-write by default — Claude can edit your code and use git.
 - PATH directories are mounted read-only by default — node, git, python, and other tools are available.
@@ -72,12 +74,13 @@ ralph "implement the login feature"
 ralph() {
   cask \
     --copy ~/.claude \
+    --copy ~/.claude.json \
     --mount ~/.gitconfig \
     --mount ~/.ssh \
     --net host \
     --tty \
     claude --dangerously-skip-permissions \
-      -p "/ralph-loop:ralph-loop $*"
+      -p "/ralph-loop:ralph-loop \"$*\""
 }
 ```
 
